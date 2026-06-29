@@ -1,0 +1,6 @@
+# Dependências do projeto
+pandas
+streamlit
+SQLAlchemy
+pyodbc
+python-dotenv
