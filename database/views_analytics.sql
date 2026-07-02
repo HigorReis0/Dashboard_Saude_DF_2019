@@ -1,5 +1,5 @@
 -- Fase 1: Fundação do Banco de Dados (Star Schema)
--- Script de criação da View Analítica para o Dashboard.
+-- Script de criação da View Analítica para o Dashboard. (VERSÃO CORRIGIDA)
 
 CREATE OR ALTER VIEW VwDashboardAtendimentos AS
 SELECT
@@ -23,21 +23,19 @@ SELECT
     f.Quantidade,
 
     -- Classificação Semântica (Regra de Negócio)
-    -- Se o nome do procedimento contiver padrões de urgência, classifica como 'Emergência'.
-    -- Caso contrário, classifica como 'Ambulatorial'.
     CASE
         WHEN
             UPPER(dp.NomeProcedimento) LIKE 
-%URGENCIA%
+'%URGENCIA%'
  OR
             UPPER(dp.NomeProcedimento) LIKE 
-%PRONTO ATENDIMENTO%
+'%PRONTO ATENDIMENTO%'
  OR
             UPPER(dp.NomeProcedimento) LIKE 
-%ACOLHIMENTO%
+'%ACOLHIMENTO%'
  OR
             UPPER(dp.NomeProcedimento) LIKE 
-%IMOBILIZACAO%
+'%IMOBILIZACAO%'
         THEN 'Emergência'
         ELSE 'Ambulatorial'
     END AS TipoAtendimento

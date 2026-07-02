@@ -4,3 +4,4 @@ streamlit
 SQLAlchemy
 pyodbc
 python-dotenv
+plotly

@@ -1,6 +1,6 @@
 import pandas as pd
 from sqlalchemy import text
-from src.database import get_db_connection
+from database import get_db_connection
 
 class AtendimentoRepository:
     """

@@ -33,7 +33,7 @@ def run_etl():
     # --- 1. Extração e Carga para Staging ---
     print(f"Lendo dados do arquivo: {CSV_PATH}")
     try:
-        df = pd.read_csv(CSV_PATH, delimiter=';')
+        df = pd.read_csv(CSV_PATH, delimiter=';', encoding='latin1')
         print(f"{len(df)} linhas lidas do CSV.")
 
         with get_db_connection() as connection:

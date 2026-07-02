@@ -1,7 +1,7 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
-from src.repository import AtendimentoRepository
+from repository import AtendimentoRepository
 
 # --- Configuração da Página ---
 st.set_page_config(

@@ -1,6 +1,6 @@
 from sqlalchemy import create_engine, Engine
 from sqlalchemy.orm import sessionmaker
-from src.config import settings
+from config import settings
 
 # O engine é a fonte de conectividade do SQLAlchemy para o banco de dados.
 # Ele é criado uma única vez por aplicação, seguindo o padrão Singleton.
