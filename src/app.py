@@ -1,8 +1,14 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
-from repository import AtendimentoRepository
+from repository import (get_total_procedimentos, get_distribuicao_tipo_atendimento,
+                        get_distribuicao_carater_atendimento, get_top_10_estabelecimentos,
+                        get_evolucao_mensal_complexidade, get_lista_estabelecimentos,
+                        get_lista_complexidades)
 from typing import List
+import logging
+
+logging.basicConfig(level=logging.INFO)
 
 # --- Configuração da Página ---
 st.set_page_config(
@@ -22,16 +28,16 @@ def format_metric(value):
 @st.cache_data
 def load_data(estabelecimentos: List[str] = None, complexidades: List[str] = None):
     with st.spinner("Processando dados em tempo real..."):
-        total = AtendimentoRepository.get_total_procedimentos(estabelecimentos, complexidades)
-        dist_tipo = AtendimentoRepository.get_distribuicao_tipo_atendimento(estabelecimentos, complexidades)
-        dist_carater = AtendimentoRepository.get_distribuicao_carater_atendimento(estabelecimentos, complexidades)
-        df_estabelecimentos = AtendimentoRepository.get_lista_estabelecimentos(estabelecimentos, complexidades)
-        evolucao = AtendimentoRepository.get_evolucao_mensal_complexidade(estabelecimentos, complexidades)
-    return total, dist_tipo, dist_carater, df_estabelecimentos, evolucao
+        total = get_total_procedimentos(estabelecimentos, complexidades)
+        dist_tipo = get_distribuicao_tipo_atendimento(estabelecimentos, complexidades)
+        dist_carater = get_distribuicao_carater_atendimento(estabelecimentos, complexidades)
+        top_10 = get_top_10_estabelecimentos(estabelecimentos, complexidades)
+        evolucao = get_evolucao_mensal_complexidade(estabelecimentos, complexidades)
+    return total, dist_tipo, dist_carater, top_10, evolucao
 
 def load_filter_options():
-    estabelecimentos = AtendimentoRepository.get_lista_estabelecimentos_nova()
-    complexidades = AtendimentoRepository.get_lista_complexidades_nova()
+    estabelecimentos = get_lista_estabelecimentos()
+    complexidades = get_lista_complexidades()
     return estabelecimentos, complexidades
 
 # --- Sidebar (Painel de Controle) ---
@@ -53,7 +59,7 @@ selected_complexidades = st.sidebar.multiselect(
 )
 
 # --- Carregamento dos Dados com Base nos Filtros ---
-total_procedimentos, df_tipo, df_carater, df_estabelecimentos, df_evolucao = load_data(
+total_procedimentos, df_tipo, df_carater, df_top_10, df_evolucao = load_data(
     selected_estabelecimentos or None,
     selected_complexidades or None
 )
@@ -98,7 +104,6 @@ st.header("Análises Detalhadas")
 col1, col2 = st.columns([2, 3])
 
 with col1:
-    df_top_10 = df_estabelecimentos.head(10)
     df_top_10_sorted = df_top_10.sort_values(by="Quantidade", ascending=True)
     fig_top10 = px.bar(
         df_top_10_sorted, y="NomeEstabelecimento", x="Quantidade",
