@@ -1,98 +1,132 @@
 import pandas as pd
 from sqlalchemy import text
 from database import get_db_connection
+from typing import List
 
-class AtendimentoRepository:
+def _build_where_clause(estabelecimentos: list = None, complexidades: list = None) -> tuple:
     """
-    Camada de acesso a dados (Repository Pattern).
-    Abstrai as consultas SQL em métodos estáticos que retornam DataFrames Pandas.
-    As queries são executadas contra a view analítica VwDashboardAtendimentos para simplicidade e performance.
+    Helper method para construir cláusulas WHERE dinâmicas e seguras.
+    Expande listas em múltiplos parâmetros nomeados individuais para total suporte ao pyodbc.
     """
+    clauses = []
+    params = {}
+    
+    if estabelecimentos:
+        estabs = list(estabelecimentos) if isinstance(estabelecimentos, (list, tuple)) else [estabelecimentos]
+        estab_keys = [f"e_{i}" for i in range(len(estabs))]
+        clauses.append(f"NomeEstabelecimento IN ({', '.join([':' + k for k in estab_keys])})")
+        for key, val in zip(estab_keys, estabs):
+            params[key] = val
+        
+    if complexidades:
+        comps = list(complexidades) if isinstance(complexidades, (list, tuple)) else [complexidades]
+        comp_keys = [f"c_{i}" for i in range(len(comps))]
+        clauses.append(f"Complexidade IN ({', '.join([':' + k for k in comp_keys])})")
+        for key, val in zip(comp_keys, comps):
+            params[key] = val
+        
+    where_str = " AND ".join(clauses)
+    if where_str:
+        where_str = "WHERE " + where_str
+        
+    return where_str, params
 
-    @staticmethod
-    def get_total_procedimentos() -> int:
-        """
-        Busca o número total absoluto de procedimentos realizados.
-        Pergunta de Negócio 1.
-        """
-        query = text("SELECT SUM(CAST(Quantidade AS BIGINT)) AS Total FROM VwDashboardAtendimentos;")
-        try:
-            with get_db_connection() as connection:
-                result = pd.read_sql_query(query, connection)
-            # O resultado é um DataFrame de uma linha e uma coluna. Acessamos com .iloc[0, 0]
-            return int(result.iloc[0, 0]) if not result.empty else 0
-        except Exception as e:
-            print(f"Erro ao buscar total de procedimentos: {e}")
-            return 0
-
-    @staticmethod
-    def get_distribuicao_tipo_atendimento() -> pd.DataFrame:
-        """
-        Busca a distribuição de atendimentos por tipo (Emergência vs. Ambulatorial).
-        Pergunta de Negócio 2.
-        """
-        query = text("""
-            SELECT
-                TipoAtendimento,
-                SUM(Quantidade) AS Quantidade
-            FROM VwDashboardAtendimentos
-            GROUP BY TipoAtendimento;
-        """)
+def get_total_procedimentos(estabelecimentos: List[str] = None, complexidades: List[str] = None) -> int:
+    """Busca o número total de procedimentos, com filtros opcionais."""
+    where_clause, params = _build_where_clause(estabelecimentos, complexidades)
+    query_string = f"SELECT SUM(CAST(Quantidade AS BIGINT)) AS Total FROM VwDashboardAtendimentos {where_clause};"
+    query = text(query_string)
+    
+    try:
         with get_db_connection() as connection:
-            return pd.read_sql_query(query, connection)
+            result = pd.read_sql_query(query, connection, params=params)
+        return int(result.iloc[0, 0]) if not result.empty else 0
+    except Exception as e:
+        print(f"Erro ao buscar total de procedimentos: {e}")
+        return 0
 
-    @staticmethod
-    def get_distribuicao_carater_atendimento() -> pd.DataFrame:
-        """
-        Busca a distribuição volumétrica por caráter de atendimento (BPA-C vs. Eletivo).
-        Pergunta de Negócio 3.
-        """
-        query = text("""
-            SELECT
-                CaraterAtendimento,
-                SUM(Quantidade) AS Quantidade
-            FROM VwDashboardAtendimentos
-            WHERE CaraterAtendimento IS NOT NULL AND CaraterAtendimento != ''
-            GROUP BY CaraterAtendimento;
-        """)
-        with get_db_connection() as connection:
-            return pd.read_sql_query(query, connection)
+def get_distribuicao_tipo_atendimento(estabelecimentos: List[str] = None, complexidades: List[str] = None) -> pd.DataFrame:
+    """Busca a distribuição por tipo de atendimento, com filtros."""
+    where_clause, params = _build_where_clause(estabelecimentos, complexidades)
+    query_string = f"""
+        SELECT TipoAtendimento, SUM(Quantidade) AS Quantidade
+        FROM VwDashboardAtendimentos
+        {where_clause}
+        GROUP BY TipoAtendimento;
+    """
+    query = text(query_string)
+    with get_db_connection() as connection:
+        return pd.read_sql_query(query, connection, params=params)
 
-    @staticmethod
-    def get_top_10_estabelecimentos() -> pd.DataFrame:
-        """
-        Busca o Top 10 estabelecimentos de saúde com maior carga operacional.
-        Pergunta de Negócio 4.
-        """
-        # A sintaxe TOP 10 é específica do SQL Server. Para outros bancos, seria LIMIT 10.
-        query = text("""
-            SELECT TOP 10
-                NomeEstabelecimento,
-                SUM(Quantidade) AS Quantidade
-            FROM VwDashboardAtendimentos
-            GROUP BY NomeEstabelecimento
-            ORDER BY Quantidade DESC;
-        """)
-        with get_db_connection() as connection:
-            return pd.read_sql_query(query, connection)
+def get_distribuicao_carater_atendimento(estabelecimentos: List[str] = None, complexidades: List[str] = None) -> pd.DataFrame:
+    """Busca a distribuição por caráter de atendimento, com filtros."""
+    base_where, params = _build_where_clause(estabelecimentos, complexidades)
+    specific_condition = "CaraterAtendimento IS NOT NULL AND CaraterAtendimento != ''"
+    if base_where: 
+        where_clause = f"{base_where} AND {specific_condition}"
+    else:
+        where_clause = f"WHERE {specific_condition}"
 
-    @staticmethod
-    def get_evolucao_mensal_complexidade() -> pd.DataFrame:
-        """
-        Busca a evolução temporal mensal segmentada pelo nível de complexidade.
-        Pergunta de Negócio 5.
-        """
-        query = text("""
-            SELECT
-                DataAtendimento,
-                Complexidade,
-                SUM(Quantidade) AS Quantidade
-            FROM VwDashboardAtendimentos
-            GROUP BY DataAtendimento, Complexidade
-            ORDER BY DataAtendimento ASC;
-        """)
+    query_string = f"""
+        SELECT CaraterAtendimento, SUM(Quantidade) AS Quantidade
+        FROM VwDashboardAtendimentos
+        {where_clause}
+        GROUP BY CaraterAtendimento;
+    """
+    query = text(query_string)
+    with get_db_connection() as connection:
+        return pd.read_sql_query(query, connection, params=params)
+
+def get_top_10_estabelecimentos(estabelecimentos: List[str] = None, complexidades: List[str] = None) -> pd.DataFrame:
+    """Busca o Top 10 estabelecimentos, com filtros."""
+    where_clause, params = _build_where_clause(estabelecimentos, complexidades)
+    query_string = f"""
+        SELECT TOP 10 NomeEstabelecimento, SUM(Quantidade) AS Quantidade
+        FROM VwDashboardAtendimentos
+        {where_clause}
+        GROUP BY NomeEstabelecimento
+        ORDER BY Quantidade DESC;
+    """
+    query = text(query_string)
+    with get_db_connection() as connection:
+        return pd.read_sql_query(query, connection, params=params)
+
+def get_evolucao_mensal_complexidade(estabelecimentos: List[str] = None, complexidades: List[str] = None) -> pd.DataFrame:
+    """Busca a evolução mensal por complexidade, com filtros."""
+    where_clause, params = _build_where_clause(estabelecimentos, complexidades)
+    query_string = f"""
+        SELECT DataAtendimento, Complexidade, SUM(Quantidade) AS Quantidade
+        FROM VwDashboardAtendimentos
+        {where_clause}
+        GROUP BY DataAtendimento, Complexidade
+        ORDER BY DataAtendimento ASC;
+    """
+    query = text(query_string)
+    with get_db_connection() as connection:
+        df = pd.read_sql_query(query, connection, params=params)
+        if not df.empty:
+            df['DataAtendimento'] = pd.to_datetime(df['DataAtendimento'])
+        return df
+
+# --- Métodos para popular filtros --- 
+def get_lista_estabelecimentos() -> List[str]:
+    """Retorna uma lista única de nomes de estabelecimentos."""
+    query = text("SELECT DISTINCT NomeEstabelecimento FROM VwDashboardAtendimentos ORDER BY NomeEstabelecimento;")
+    try:
         with get_db_connection() as connection:
             df = pd.read_sql_query(query, connection)
-            # Garantir que a data seja do tipo datetime para manipulação e gráficos
-            df['DataAtendimento'] = pd.to_datetime(df['DataAtendimento'])
-            return df
+        return df['NomeEstabelecimento'].tolist()
+    except Exception as e:
+        print(f"Erro ao buscar lista de estabelecimentos: {e}")
+        return []
+
+def get_lista_complexidades() -> List[str]:
+    """Retorna uma lista única de complexidades."""
+    query = text("SELECT DISTINCT Complexidade FROM VwDashboardAtendimentos WHERE Complexidade IS NOT NULL AND Complexidade != '' ORDER BY Complexidade;")
+    try:
+        with get_db_connection() as connection:
+            df = pd.read_sql_query(query, connection)
+        return df['Complexidade'].tolist()
+    except Exception as e:
+        print(f"Erro ao buscar lista de complexidades: {e}")
+        return []
